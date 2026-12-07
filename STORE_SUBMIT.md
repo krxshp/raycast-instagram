@@ -1,0 +1,36 @@
+# Submit Instagram DMs to the Raycast Store
+
+## Verify the extension on a Mac
+
+1. Sign in to Raycast on your Mac. In your Raycast account's **Profile** settings, verify that your Raycast username is `krxshp`. The Store validates the `author` field against your Raycast username. [Raycast account settings](https://www.raycast.com/settings) · [Account management](https://manual.raycast.com/account-management)
+2. Open a checkout of `krxshp/raycast-instagram` with Node.js 22.22.2 or newer and run `npm ci` from the repository root. On a fresh checkout, run `npm run dev` to attach the extension to Raycast, then stop the watcher with `Ctrl+C`. Run the checks below and open all three commands in Raycast after the distribution build. [Store preparation guide](https://developers.raycast.com/basics/prepare-an-extension-for-store)
+
+   ```sh
+   npm run lint
+   npm run build
+   ```
+
+3. Verify that **Open Instagram DMs** opens the inbox. Use **Message Instagram User** with an accessible test account to verify the DM link and its Recents entry. In **Instagram Favorites**, add an account, pin and unpin it, open its DM and profile, copy its DM link, and remove the favorite. Reopen the command to verify persistence. Try a blank **Browser** preference and a specific installed browser.
+
+## Capture the screenshots yourself
+
+1. In the checkout, run `npm run dev`. In Raycast, find the built-in **Capture Window** command and assign it a hotkey such as `⌘⇧⌥M`. Older versions expose Window Capture in Advanced settings. [Raycast screenshot instructions](https://developers.raycast.com/basics/prepare-an-extension-for-store#adding-screenshots)
+2. Open **Instagram Favorites** in development mode with demo favorites, a pinned account, and demo recents. Press the capture hotkey and enable **Save to Metadata**. Repeat for the **Add Favorite** form and the **Message Instagram User** argument in Root Search.
+3. Review all three images yourself. Use 2000 × 1250 PNGs and keep the wallpaper and theme consistent. Check for personal usernames, messages, and other private data before committing. Save the captures in `metadata/` and remove `metadata/README.md`.
+
+## Fork and submit
+
+1. While signed into GitHub as `krxshp`, open the community extensions repository and click **Fork → Create fork**. Reuse `krxshp/extensions` if you already have the fork. [raycast/extensions](https://github.com/raycast/extensions)
+2. From the standalone extension checkout, stop the development process and run the following commands. Commit the captured screenshots and leave the `{PR_MERGE_DATE}` placeholder in `CHANGELOG.md` for Raycast to replace on merge.
+
+   ```sh
+   npm run lint
+   npm run build
+   git add -A -- metadata
+   git commit -m "Add Raycast Store screenshots"
+   git push origin main
+   npm run publish
+   ```
+
+3. Complete the GitHub authorization prompt as `krxshp`. The Raycast CLI opens the pull request against `raycast/extensions` and squashes the extension's changes for submission. Verify that the PR targets `raycast/extensions:main` and includes `extensions/instagram-dms/`, the screenshots, and the changelog. [Raycast publishing guide](https://developers.raycast.com/basics/publish-an-extension)
+4. Review the pull request and checklist yourself, respond to Raycast reviewers, and rerun `npm run publish` to send requested changes. Raycast publishes the extension after the maintainers approve and merge the PR. [Raycast extension guidelines](https://manual.raycast.com/extensions-guidelines)
