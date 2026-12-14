@@ -4,13 +4,13 @@ Open the Instagram inbox, jump to a conversation, and keep favorite contacts in 
 
 ## Commands
 
-| Command                    | What it does                                                                                                                           |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Open Instagram DMs**     | Opens the Instagram inbox in your browser.                                                                                             |
-| **Message Instagram User** | Opens a DM link for the username you enter, with or without `@`, and adds it to Recents.                                               |
-| **Instagram Favorites**    | Saves, removes, and pins usernames. Search Favorites and Recents, then open a DM or profile or copy the DM link from the Action Panel. |
+| Command                        | What it does                                                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Open Instagram DMs**         | Opens the Instagram inbox in your browser.                                                                                             |
+| **Message Instagram User**     | Opens a DM link for the username or Instagram URL you enter (with or without `@`) and adds it to Recents.                              |
+| **Manage Instagram Favorites** | Saves, removes, and pins usernames. Search Favorites and Recents, then open a DM or profile or copy the DM link from the Action Panel. |
 
-Press `⌘N` in Instagram Favorites to add a username, or use **Save as Favorite** on a recent contact. Pinned favorites appear first. Recents shows the last ten distinct usernames you opened a DM for through the extension.
+Press `⌘N` in **Manage Instagram Favorites** to add a username, or use **Save as Favorite** on a recent contact. Pinned favorites appear first. Recents shows the last ten distinct usernames you opened a DM for through the extension.
 
 ## Browser and privacy
 

@@ -220,7 +220,7 @@ function AddFavoriteForm({ onAdd }: { onAdd: () => Promise<unknown> }) {
     >
       <Form.TextField
         title="Username"
-        placeholder="@username"
+        placeholder="@username or Instagram URL"
         {...itemProps.username}
       />
     </Form>

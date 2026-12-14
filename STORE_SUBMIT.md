@@ -2,7 +2,7 @@
 
 ## Verify the extension on a Mac
 
-1. Sign in to Raycast on your Mac. In your Raycast account's **Profile** settings, verify that your Raycast username is `krxshp`. The Store validates the `author` field against your Raycast username. [Raycast account settings](https://www.raycast.com/settings) · [Account management](https://manual.raycast.com/account-management)
+1. Sign in to Raycast on your Mac. In your Raycast account's **Profile** settings, ensure your Raycast username is set to `krxshp`. The Store and `npm run lint` validate the `author` field online against `https://www.raycast.com/api/v1/users/krxshp` (`ray lint` will fail with a 404 until the `krxshp` Raycast account exists). [Raycast account settings](https://www.raycast.com/settings) · [Account management](https://manual.raycast.com/account-management)
 2. Open a checkout of `krxshp/raycast-instagram` with Node.js 22.22.2 or newer and run `npm ci` from the repository root. On a fresh checkout, run `npm run dev` to attach the extension to Raycast, then stop the watcher with `Ctrl+C`. Run the checks below and open all three commands in Raycast after the distribution build. [Store preparation guide](https://developers.raycast.com/basics/prepare-an-extension-for-store)
 
    ```sh
@@ -10,13 +10,13 @@
    npm run build
    ```
 
-3. Verify that **Open Instagram DMs** opens the inbox. Use **Message Instagram User** with an accessible test account to verify the DM link and its Recents entry. In **Instagram Favorites**, add an account, pin and unpin it, open its DM and profile, copy its DM link, and remove the favorite. Reopen the command to verify persistence. Try a blank **Browser** preference and a specific installed browser.
+3. Verify that **Open Instagram DMs** opens the inbox. Use **Message Instagram User** with an accessible test account (and test pasting `@username` and `https://www.instagram.com/<username>/`) to verify the DM link and its Recents entry. In **Manage Instagram Favorites**, add an account, pin and unpin it, open its DM and profile, copy its DM link, and remove the favorite. Reopen the command to verify persistence. Try a blank **Browser** preference and a specific installed browser.
 
 ## Capture the screenshots yourself
 
 1. In the checkout, run `npm run dev`. In Raycast, find the built-in **Capture Window** command and assign it a hotkey such as `⌘⇧⌥M`. Older versions expose Window Capture in Advanced settings. [Raycast screenshot instructions](https://developers.raycast.com/basics/prepare-an-extension-for-store#adding-screenshots)
-2. Open **Instagram Favorites** in development mode with demo favorites, a pinned account, and demo recents. Press the capture hotkey and enable **Save to Metadata**. Repeat for the **Add Favorite** form and the **Message Instagram User** argument in Root Search.
-3. Review all three images yourself. Use 2000 × 1250 PNGs and keep the wallpaper and theme consistent. Check for personal usernames, messages, and other private data before committing. Save the captures in `metadata/` and remove `metadata/README.md`.
+2. Open **Manage Instagram Favorites** in development mode with demo favorites, a pinned account, and demo recents. Press the capture hotkey and enable **Save to Metadata**. Repeat for the **Add Favorite** form and the **Message Instagram User** argument in Root Search (Raycast Store expects 3 to 6 screenshots).
+3. Review all images yourself. Use 2000 × 1250 PNGs and keep the wallpaper and theme consistent. Check for personal usernames, messages, and other private data before committing. Save the captures in `metadata/` and remove `metadata/README.md`.
 
 ## Fork and submit
 

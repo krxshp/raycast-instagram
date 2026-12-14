@@ -58,6 +58,34 @@ export function removeFavorite(username: string): Promise<void> {
   return LocalStorage.removeItem(favoritePrefix + username);
 }
 
-export function recordRecent(username: string): Promise<void> {
-  return LocalStorage.setItem(recentPrefix + username, Date.now());
+export async function recordRecent(username: string): Promise<void> {
+  await LocalStorage.setItem(recentPrefix + username, Date.now());
+
+  const items = await LocalStorage.allItems();
+  const recents: Recent[] = [];
+  for (const [key, value] of Object.entries(items)) {
+    if (
+      key.startsWith(recentPrefix) &&
+      typeof value === "number" &&
+      Number.isFinite(value)
+    ) {
+      recents.push({
+        username: key.slice(recentPrefix.length),
+        openedAt: value,
+      });
+    }
+  }
+
+  if (recents.length <= recentLimit) return;
+
+  recents.sort(
+    (a, b) => b.openedAt - a.openedAt || a.username.localeCompare(b.username),
+  );
+  await Promise.all(
+    recents
+      .slice(recentLimit)
+      .map(({ username: stale }) =>
+        LocalStorage.removeItem(recentPrefix + stale),
+      ),
+  );
 }

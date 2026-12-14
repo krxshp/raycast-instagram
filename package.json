@@ -47,14 +47,14 @@
         {
           "name": "username",
           "type": "text",
-          "placeholder": "Instagram Username",
+          "placeholder": "Username or URL",
           "required": true
         }
       ]
     },
     {
       "name": "instagram-favorites",
-      "title": "Instagram Favorites",
+      "title": "Manage Instagram Favorites",
       "description": "Manage saved Instagram usernames and open links for favorite and recent contacts.",
       "mode": "view",
       "keywords": [
