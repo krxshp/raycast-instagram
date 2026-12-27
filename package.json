@@ -2,15 +2,23 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "instagram-dms",
   "title": "Instagram DMs",
-  "description": "Open your Instagram inbox, message a username, and manage favorite and recent contacts.",
+  "description": "Open your Instagram inbox, message a username, and manage favorite and recent contacts with aliases and tags.",
   "icon": "extension-icon.png",
   "author": "krxshp",
   "license": "MIT",
   "platforms": [
-    "macOS"
+    "macOS",
+    "Windows"
   ],
   "categories": [
     "Communication"
+  ],
+  "keywords": [
+    "instagram",
+    "dm",
+    "direct messages",
+    "inbox",
+    "social"
   ],
   "preferences": [
     {
@@ -55,12 +63,13 @@
     {
       "name": "instagram-favorites",
       "title": "Manage Instagram Favorites",
-      "description": "Manage saved Instagram usernames and open links for favorite and recent contacts.",
+      "description": "Manage saved Instagram usernames with aliases and tags, then open links for favorite and recent contacts.",
       "mode": "view",
       "keywords": [
         "contacts",
         "recents",
-        "pinned"
+        "pinned",
+        "alias"
       ]
     }
   ],
@@ -72,13 +81,17 @@
     "@raycast/eslint-config": "^2.2.0",
     "eslint": "^10.16.0",
     "prettier": "^3.10.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^3.2.7"
   },
   "scripts": {
     "build": "ray build -e dist",
     "dev": "ray develop",
     "lint": "ray lint",
     "fix-lint": "ray lint --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "publish": "npx @raycast/api@latest publish"
   }
 }
