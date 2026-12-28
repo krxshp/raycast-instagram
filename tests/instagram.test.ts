@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   dmUrl,
+  isValidThreadId,
   isValidUsername,
+  normalizeThreadId,
   normalizeUsername,
   profileUrl,
+  resolveDirectTarget,
+  threadUrl,
 } from "../src/instagram";
 
 describe("normalizeUsername", () => {
@@ -24,13 +28,10 @@ describe("normalizeUsername", () => {
     expect(normalizeUsername("https://ig.me/m/demo.user")).toBe("demo.user");
   });
 
-  it("rejects reserved Instagram paths and thread URLs", () => {
+  it("rejects reserved Instagram paths for username extraction", () => {
     expect(normalizeUsername("https://www.instagram.com/direct/inbox/")).toBe(
       undefined,
     );
-    expect(
-      normalizeUsername("https://www.instagram.com/direct/t/123456789/"),
-    ).toBe(undefined);
     expect(normalizeUsername("https://www.instagram.com/p/ABC123/")).toBe(
       undefined,
     );
@@ -60,18 +61,61 @@ describe("normalizeUsername", () => {
   });
 });
 
-describe("isValidUsername", () => {
-  it("mirrors Instagram username rules used by normalizeUsername", () => {
-    expect(isValidUsername("ok_user.1")).toBe(true);
-    expect(isValidUsername(".bad")).toBe(false);
+describe("normalizeThreadId", () => {
+  it("parses group thread URLs and bare IDs", () => {
+    expect(
+      normalizeThreadId("https://www.instagram.com/direct/t/123456789012345/"),
+    ).toBe("123456789012345");
+    expect(
+      normalizeThreadId(
+        "https://www.instagram.com/direct/t/9876543210/?entry=ig",
+      ),
+    ).toBe("9876543210");
+    expect(normalizeThreadId("123456789012345")).toBe("123456789012345");
+  });
+
+  it("rejects non-thread values", () => {
+    expect(normalizeThreadId("demo.user")).toBe(undefined);
+    expect(normalizeThreadId("https://www.instagram.com/demo.user/")).toBe(
+      undefined,
+    );
+    expect(normalizeThreadId("12")).toBe(undefined);
+    expect(normalizeThreadId("")).toBe(undefined);
   });
 });
 
-describe("url helpers", () => {
-  it("builds public DM and profile deep links", () => {
+describe("resolveDirectTarget", () => {
+  it("opens DMs for usernames and threads for group IDs", () => {
+    expect(resolveDirectTarget("@demo.user")).toEqual({
+      kind: "user",
+      username: "demo.user",
+      url: "https://ig.me/m/demo.user",
+    });
+    expect(
+      resolveDirectTarget("https://www.instagram.com/direct/t/12345678901/"),
+    ).toEqual({
+      kind: "group",
+      threadId: "12345678901",
+      url: "https://www.instagram.com/direct/t/12345678901/",
+    });
+  });
+});
+
+describe("validators and url helpers", () => {
+  it("checks username and thread id rules", () => {
+    expect(isValidUsername("ok_user.1")).toBe(true);
+    expect(isValidUsername(".bad")).toBe(false);
+    expect(isValidThreadId("12345")).toBe(true);
+    expect(isValidThreadId("abc")).toBe(false);
+  });
+
+  it("builds public deep links", () => {
     expect(dmUrl("demo.user")).toBe("https://ig.me/m/demo.user");
     expect(profileUrl("demo.user")).toBe(
       "https://www.instagram.com/demo.user/",
+    );
+    expect(threadUrl("12345678901")).toBe(
+      "https://www.instagram.com/direct/t/12345678901/",
     );
   });
 });

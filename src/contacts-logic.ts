@@ -1,4 +1,8 @@
-import { isValidUsername, normalizeUsername } from "./instagram";
+import {
+  isValidThreadId,
+  isValidUsername,
+  normalizeUsername,
+} from "./instagram";
 
 export const favoritePrefix = "favorite:";
 export const recentPrefix = "recent:";
@@ -13,8 +17,11 @@ export type Favorite = {
   tag?: string;
 };
 
+export type RecentKind = "user" | "group";
+
 export type Recent = {
-  username: string;
+  kind: RecentKind;
+  target: string;
   openedAt: number;
 };
 
@@ -77,6 +84,36 @@ export function serializeFavoriteValue(record: FavoriteRecord): string {
   return JSON.stringify(payload);
 }
 
+export function recentStorageKey(kind: RecentKind, target: string): string {
+  return `${recentPrefix}${kind}:${target}`;
+}
+
+export function parseRecentStorageKey(
+  key: string,
+): { kind: RecentKind; target: string } | undefined {
+  if (!key.startsWith(recentPrefix)) return undefined;
+  const rest = key.slice(recentPrefix.length);
+
+  if (rest.startsWith("user:")) {
+    const target = rest.slice("user:".length);
+    if (normalizeUsername(target) === target) return { kind: "user", target };
+    return undefined;
+  }
+
+  if (rest.startsWith("group:")) {
+    const target = rest.slice("group:".length);
+    if (isValidThreadId(target)) return { kind: "group", target };
+    return undefined;
+  }
+
+  // Legacy keys stored username only.
+  if (normalizeUsername(rest) === rest && isValidUsername(rest)) {
+    return { kind: "user", target: rest };
+  }
+
+  return undefined;
+}
+
 export function usernameFromStorageKey(
   key: string,
   prefix: string,
@@ -98,7 +135,10 @@ export function sortFavorites(favorites: Favorite[]): Favorite[] {
 
 export function sortRecents(recents: Recent[]): Recent[] {
   return [...recents].sort(
-    (a, b) => b.openedAt - a.openedAt || a.username.localeCompare(b.username),
+    (a, b) =>
+      b.openedAt - a.openedAt ||
+      a.kind.localeCompare(b.kind) ||
+      a.target.localeCompare(b.target),
   );
 }
 
@@ -106,13 +146,13 @@ export function trimRecents(recents: Recent[], limit = recentLimit): Recent[] {
   return sortRecents(recents).slice(0, limit);
 }
 
-export function staleRecentUsernames(
+export function staleRecentKeys(
   recents: Recent[],
   limit = recentLimit,
 ): string[] {
   return sortRecents(recents)
     .slice(limit)
-    .map(({ username }) => username);
+    .map(({ kind, target }) => recentStorageKey(kind, target));
 }
 
 export function contactSearchHaystack(contact: {
@@ -143,6 +183,7 @@ export function collectContacts(items: Record<string, unknown>): {
 } {
   const favorites: Favorite[] = [];
   const recents: Recent[] = [];
+  const seenRecents = new Set<string>();
 
   for (const [key, value] of Object.entries(items)) {
     const favoriteUsername = usernameFromStorageKey(key, favoritePrefix);
@@ -158,9 +199,19 @@ export function collectContacts(items: Record<string, unknown>): {
       continue;
     }
 
-    const recentUsername = usernameFromStorageKey(key, recentPrefix);
-    if (recentUsername && typeof value === "number" && Number.isFinite(value)) {
-      recents.push({ username: recentUsername, openedAt: value });
+    const recent = parseRecentStorageKey(key);
+    if (
+      recent &&
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      !seenRecents.has(`${recent.kind}:${recent.target}`)
+    ) {
+      seenRecents.add(`${recent.kind}:${recent.target}`);
+      recents.push({
+        kind: recent.kind,
+        target: recent.target,
+        openedAt: value,
+      });
     }
   }
 

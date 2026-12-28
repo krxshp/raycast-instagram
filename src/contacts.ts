@@ -7,14 +7,17 @@ import {
   normalizeAlias,
   normalizeTag,
   parseFavoriteValue,
+  parseRecentStorageKey,
   Recent,
+  RecentKind,
   recentPrefix,
   recentLimit,
+  recentStorageKey,
   serializeFavoriteValue,
-  staleRecentUsernames,
+  staleRecentKeys,
 } from "./contacts-logic";
 
-export type { Favorite, Recent };
+export type { Favorite, Recent, RecentKind };
 export {
   aliasMaxLength,
   contactSearchHaystack,
@@ -110,32 +113,29 @@ export function removeFavorite(username: string): Promise<void> {
   return LocalStorage.removeItem(favoritePrefix + username);
 }
 
-export async function recordRecent(username: string): Promise<void> {
-  await LocalStorage.setItem(recentPrefix + username, Date.now());
+export async function recordRecent(
+  kind: RecentKind,
+  target: string,
+): Promise<void> {
+  await LocalStorage.setItem(recentStorageKey(kind, target), Date.now());
+
+  if (kind === "user") {
+    await LocalStorage.removeItem(recentPrefix + target);
+  }
 
   const items = await LocalStorage.allItems();
   const recents: Recent[] = [];
   for (const [key, value] of Object.entries(items)) {
-    if (
-      key.startsWith(recentPrefix) &&
-      typeof value === "number" &&
-      Number.isFinite(value)
-    ) {
-      recents.push({
-        username: key.slice(recentPrefix.length),
-        openedAt: value,
-      });
-    }
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    const parsed = parseRecentStorageKey(key);
+    if (!parsed) continue;
+    recents.push({ ...parsed, openedAt: value });
   }
 
-  const stale = staleRecentUsernames(recents, recentLimit);
+  const stale = staleRecentKeys(recents, recentLimit);
   if (stale.length === 0) return;
 
-  await Promise.all(
-    stale.map((staleUsername) =>
-      LocalStorage.removeItem(recentPrefix + staleUsername),
-    ),
-  );
+  await Promise.all(stale.map((staleKey) => LocalStorage.removeItem(staleKey)));
 }
 
 export async function clearRecents(): Promise<void> {
@@ -147,6 +147,12 @@ export async function clearRecents(): Promise<void> {
   );
 }
 
-export async function removeRecent(username: string): Promise<void> {
-  await LocalStorage.removeItem(recentPrefix + username);
+export async function removeRecent(
+  kind: RecentKind,
+  target: string,
+): Promise<void> {
+  await LocalStorage.removeItem(recentStorageKey(kind, target));
+  if (kind === "user") {
+    await LocalStorage.removeItem(recentPrefix + target);
+  }
 }

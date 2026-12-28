@@ -5,10 +5,12 @@ import {
   normalizeAlias,
   normalizeTag,
   parseFavoriteValue,
+  parseRecentStorageKey,
+  recentStorageKey,
   serializeFavoriteValue,
   sortFavorites,
   sortRecents,
-  staleRecentUsernames,
+  staleRecentKeys,
   trimRecents,
 } from "../src/contacts-logic";
 
@@ -68,25 +70,25 @@ describe("sorting and recent trimming", () => {
     ).toEqual(["alpha", "gamma", "beta", "zeta"]);
   });
 
-  it("keeps the newest recents and reports stale usernames", () => {
-    const recents = Array.from({ length: 12 }, (_, index) => ({
-      username: `user${index}`,
-      openedAt: index,
-    }));
+  it("keeps the newest recents for users and groups", () => {
+    const recents = [
+      ...Array.from({ length: 8 }, (_, index) => ({
+        kind: "user" as const,
+        target: `user${index}`,
+        openedAt: index,
+      })),
+      ...Array.from({ length: 4 }, (_, index) => ({
+        kind: "group" as const,
+        target: `${10000 + index}`,
+        openedAt: 20 + index,
+      })),
+    ];
 
-    expect(trimRecents(recents).map((item) => item.username)).toEqual([
-      "user11",
-      "user10",
-      "user9",
-      "user8",
-      "user7",
-      "user6",
-      "user5",
-      "user4",
-      "user3",
-      "user2",
+    expect(trimRecents(recents)).toHaveLength(10);
+    expect(staleRecentKeys(recents)).toEqual([
+      recentStorageKey("user", "user1"),
+      recentStorageKey("user", "user0"),
     ]);
-    expect(staleRecentUsernames(recents)).toEqual(["user1", "user0"]);
     expect(
       sortRecents(recents.slice(0, 2)).map((item) => item.openedAt),
     ).toEqual([1, 0]);
@@ -94,7 +96,7 @@ describe("sorting and recent trimming", () => {
 });
 
 describe("collectContacts", () => {
-  it("reads mixed legacy and JSON favorites plus recents", () => {
+  it("reads mixed favorites and user/group recents including legacy keys", () => {
     const { favorites, recents } = collectContacts({
       "favorite:alpha": true,
       "favorite:beta": JSON.stringify({
@@ -103,7 +105,8 @@ describe("collectContacts", () => {
         tag: "Work",
       }),
       "favorite:..bad": true,
-      "recent:alpha": 200,
+      "recent:user:alpha": 200,
+      "recent:group:12345678901": 150,
       "recent:gamma": 100,
       "recent:not a user": 50,
       unrelated: "skip",
@@ -119,9 +122,28 @@ describe("collectContacts", () => {
       },
     ]);
     expect(recents).toEqual([
-      { username: "alpha", openedAt: 200 },
-      { username: "gamma", openedAt: 100 },
+      { kind: "user", target: "alpha", openedAt: 200 },
+      { kind: "group", target: "12345678901", openedAt: 150 },
+      { kind: "user", target: "gamma", openedAt: 100 },
     ]);
+  });
+});
+
+describe("recent storage keys", () => {
+  it("parses typed and legacy recent keys", () => {
+    expect(parseRecentStorageKey("recent:user:demo.user")).toEqual({
+      kind: "user",
+      target: "demo.user",
+    });
+    expect(parseRecentStorageKey("recent:group:12345678901")).toEqual({
+      kind: "group",
+      target: "12345678901",
+    });
+    expect(parseRecentStorageKey("recent:demo.user")).toEqual({
+      kind: "user",
+      target: "demo.user",
+    });
+    expect(parseRecentStorageKey("recent:group:nope")).toBe(undefined);
   });
 });
 
