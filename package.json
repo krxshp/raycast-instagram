@@ -1,16 +1,25 @@
 {
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "instagram-dms",
-  "title": "Instagram DMs",
-  "description": "Open your Instagram inbox, message a username, and manage favorite and recent contacts.",
-  "icon": "extension-icon.png",
+  "title": "Chat Shortcuts for Instagram",
+  "description": "Open Instagram DMs and group chats by nickname, pin favorites, and search recent chats in your local shortcuts.",
+  "icon": "instagram.png",
   "author": "krxshp",
   "license": "MIT",
   "platforms": [
-    "macOS"
+    "macOS",
+    "Windows"
   ],
   "categories": [
     "Communication"
+  ],
+  "keywords": [
+    "instagram",
+    "dm",
+    "direct messages",
+    "inbox",
+    "nickname",
+    "group chat"
   ],
   "preferences": [
     {
@@ -23,8 +32,29 @@
   ],
   "commands": [
     {
+      "name": "open-chat",
+      "title": "Open Instagram Chat",
+      "description": "Open a DM or group chat from a nickname, @username, profile URL, or thread URL/ID.",
+      "mode": "no-view",
+      "keywords": [
+        "instagram",
+        "dm",
+        "nickname",
+        "group chat",
+        "chat"
+      ],
+      "arguments": [
+        {
+          "name": "query",
+          "type": "text",
+          "placeholder": "Nickname, @user, thread URL or ID",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "open-instagram-dms",
-      "title": "Open Instagram DMs",
+      "title": "Open Instagram Inbox",
       "description": "Open your Instagram direct message inbox in a browser.",
       "mode": "no-view",
       "keywords": [
@@ -34,51 +64,58 @@
       ]
     },
     {
-      "name": "message-instagram-user",
-      "title": "Message Instagram User",
-      "description": "Open a direct message for an Instagram username and save it to Recents.",
+      "name": "open-instagram-explore",
+      "title": "Open Instagram Explore",
+      "description": "Open Instagram Explore in a browser.",
       "mode": "no-view",
       "keywords": [
-        "dm",
-        "direct",
-        "chat"
-      ],
-      "arguments": [
-        {
-          "name": "username",
-          "type": "text",
-          "placeholder": "Username or URL",
-          "required": true
-        }
+        "explore",
+        "discover"
       ]
     },
     {
-      "name": "instagram-favorites",
-      "title": "Manage Instagram Favorites",
-      "description": "Manage saved Instagram usernames and open links for favorite and recent contacts.",
+      "name": "open-instagram-reels",
+      "title": "Open Instagram Reels",
+      "description": "Open Instagram Reels in a browser.",
+      "mode": "no-view",
+      "keywords": [
+        "reels",
+        "video"
+      ]
+    },
+    {
+      "name": "manage-instagram-shortcuts",
+      "title": "Manage Instagram Shortcuts",
+      "description": "Add, edit, pin, and search nicknames for DMs and group chats, plus favorites and recents.",
       "mode": "view",
       "keywords": [
+        "nickname",
         "contacts",
+        "group chat",
         "recents",
         "pinned"
       ]
     }
   ],
   "dependencies": {
-    "@raycast/api": "^2.15.1",
+    "@raycast/api": "^2.18.1",
     "@raycast/utils": "^2.3.3"
   },
   "devDependencies": {
     "@raycast/eslint-config": "^2.2.0",
     "eslint": "^10.16.0",
     "prettier": "^3.10.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^3.2.7"
   },
   "scripts": {
     "build": "ray build -e dist",
     "dev": "ray develop",
     "lint": "ray lint",
     "fix-lint": "ray lint --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "publish": "npx @raycast/api@latest publish"
   }
 }

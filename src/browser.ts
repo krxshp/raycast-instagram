@@ -1,7 +1,7 @@
 import { getPreferenceValues, open } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { recordRecent } from "./contacts";
-import { dmUrl } from "./instagram";
+import { LaunchTarget } from "./instagram";
 
 export async function openInstagramLink(url: string): Promise<boolean> {
   try {
@@ -13,11 +13,15 @@ export async function openInstagramLink(url: string): Promise<boolean> {
   }
 }
 
-export async function openDirectMessage(username: string): Promise<boolean> {
-  if (!(await openInstagramLink(dmUrl(username)))) return false;
+export async function openLaunchTarget(target: LaunchTarget): Promise<boolean> {
+  if (!(await openInstagramLink(target.url))) return false;
 
   try {
-    await recordRecent(username);
+    if (target.kind === "user") {
+      await recordRecent("user", target.username);
+    } else {
+      await recordRecent("group", target.threadId);
+    }
   } catch (error) {
     await showFailureToast(error, { title: "Could Not Update Recents" });
   }
