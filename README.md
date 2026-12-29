@@ -1,6 +1,5 @@
 # Chat Shortcuts for Instagram
 
-[![CI](https://github.com/krxshp/raycast-instagram/actions/workflows/ci.yml/badge.svg)](https://github.com/krxshp/raycast-instagram/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Open Instagram DMs and group chats by nickname, pin favorites, and search recent chats in your local shortcuts.
