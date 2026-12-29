@@ -1,5 +1,8 @@
 # Chat Shortcuts for Instagram
 
+[![CI](https://github.com/krxshp/raycast-instagram/actions/workflows/ci.yml/badge.svg)](https://github.com/krxshp/raycast-instagram/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Open Instagram DMs and group chats by nickname, pin favorites, and search recent chats in your local shortcuts.
 
 ![Manage Instagram Shortcuts](media/manage-shortcuts.png)
@@ -40,5 +43,7 @@ This independent extension is not affiliated with Instagram or Meta.
 ## Development
 
 Use Node.js 22.22.2 or later and npm. Run `npm ci`, then `npm run dev` for local development. Run `npm test`, `npm run typecheck`, `npm run lint`, and `npm run build` before submitting changes. For an isolated distribution build use `npm run build -- --output ./dist`.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and pull requests.
 
 Licensed under the [MIT License](LICENSE).
