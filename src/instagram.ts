@@ -10,11 +10,38 @@ export const threadHint =
 
 export const launchHint = "Enter a saved nickname, @username, profile URL, or group thread URL/ID.";
 
-const profilePathPattern = /^(?:https?:\/\/)?(?:(?:www|m)\.)?instagram\.com\/(?:_u\/)?([^/?#]+)/i;
+const instagramHostPattern = /^(?:(?:www|m)\.)?instagram\.com$/i;
+const igMeHostPattern = /^(?:www\.)?ig\.me$/i;
+const schemelessInstagramUrlPattern = /^(?:(?:www|m)\.)?instagram\.com\/|^(?:www\.)?ig\.me\//i;
+const dmPathnamePattern = /^\/m\/([^/]+)\/?$/i;
+const threadPathnamePattern = /^\/direct\/t\/(\d+)\/?$/i;
 
-const dmPathPattern = /^(?:https?:\/\/)?(?:www\.)?ig\.me\/m\/([^/?#]+)\/?(?:[?#].*)?$/i;
+function parseKnownUrl(raw: string): URL | undefined {
+  const withScheme = /^https?:\/\//i.test(raw)
+    ? raw
+    : schemelessInstagramUrlPattern.test(raw)
+      ? `https://${raw}`
+      : undefined;
+  if (!withScheme) return undefined;
 
-const threadPathPattern = /^(?:https?:\/\/)?(?:(?:www|m)\.)?instagram\.com\/direct\/t\/(\d+)\/?(?:[?#].*)?$/i;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.username || parsed.password || parsed.port) return undefined;
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractProfileSegment(pathname: string): string | undefined {
+  const stripped = /^\/_u\//i.test(pathname) ? pathname.slice(4) : pathname.slice(1);
+  if (!stripped || stripped.startsWith("/")) return undefined;
+  const segment = stripped.split("/")[0];
+  if (!segment || reservedFirstSegments.has(segment.toLowerCase())) {
+    return undefined;
+  }
+  return segment;
+}
 
 /** Paths that are Instagram product pages, not profile usernames. */
 const reservedFirstSegments = new Set([
@@ -61,11 +88,19 @@ export function isValidThreadId(candidate: string): boolean {
 export function normalizeUsername(value: string | undefined): string | undefined {
   const raw = value?.trim();
   if (!raw) return undefined;
-  const profile = raw.match(profilePathPattern)?.[1];
-  if (profile && reservedFirstSegments.has(profile.toLowerCase())) {
-    return undefined;
+
+  const parsed = parseKnownUrl(raw);
+  if (parsed) {
+    let candidate: string | undefined;
+    if (instagramHostPattern.test(parsed.hostname)) {
+      candidate = extractProfileSegment(parsed.pathname);
+    } else if (igMeHostPattern.test(parsed.hostname)) {
+      candidate = parsed.pathname.match(dmPathnamePattern)?.[1];
+    }
+    return candidate && isValidUsername(candidate) ? candidate.toLowerCase() : undefined;
   }
-  const username = profile ?? raw.match(dmPathPattern)?.[1] ?? raw.replace(/^@+/, "").trim();
+
+  const username = raw.replace(/^@+/, "").trim();
   return isValidUsername(username) ? username.toLowerCase() : undefined;
 }
 
@@ -73,7 +108,14 @@ export function normalizeThreadId(value: string | undefined): string | undefined
   const raw = value?.trim();
   if (!raw) return undefined;
 
-  const candidate = raw.match(threadPathPattern)?.[1] ?? raw.replace(/^#/, "");
+  const parsed = parseKnownUrl(raw);
+  if (parsed) {
+    if (!instagramHostPattern.test(parsed.hostname)) return undefined;
+    const candidate = parsed.pathname.match(threadPathnamePattern)?.[1];
+    return candidate && isValidThreadId(candidate) ? candidate : undefined;
+  }
+
+  const candidate = raw.replace(/^#/, "");
   if (!isValidThreadId(candidate)) return undefined;
   return candidate;
 }
