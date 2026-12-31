@@ -49,16 +49,8 @@ describe("binding value encoding", () => {
 
   it("rejects invalid payloads", () => {
     expect(parseBindingValue("{nope")).toBe(undefined);
-    expect(
-      parseBindingValue(
-        JSON.stringify({ kind: "user", target: "bad name", pinned: true }),
-      ),
-    ).toBe(undefined);
-    expect(
-      parseBindingValue(
-        JSON.stringify({ kind: "group", target: "abc", pinned: false }),
-      ),
-    ).toBe(undefined);
+    expect(parseBindingValue(JSON.stringify({ kind: "user", target: "bad name", pinned: true }))).toBe(undefined);
+    expect(parseBindingValue(JSON.stringify({ kind: "group", target: "abc", pinned: false }))).toBe(undefined);
   });
 });
 
@@ -80,10 +72,7 @@ describe("collectBindings and search", () => {
   };
 
   it("collects and sorts pinned nicknames first", () => {
-    expect(collectBindings(items).map((item) => item.nickname)).toEqual([
-      "mom",
-      "design-gcs",
-    ]);
+    expect(collectBindings(items).map((item) => item.nickname)).toEqual(["mom", "design-gcs"]);
     expect(
       sortBindings([
         {

@@ -1,31 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  readBindings,
-  resolveLaunchQuery,
-  upsertBinding,
-} from "../src/bindings";
+import { readBindings, resolveLaunchQuery, upsertBinding } from "../src/bindings";
 import { dmUrl, threadUrl } from "../src/instagram";
 
-const { items, setItem } = vi.hoisted(() => {
+const { items, setItem, removeItem } = vi.hoisted(() => {
   const items = new Map<string, string>();
   const setItem = vi.fn(async (key: string, value: string) => {
     items.set(key, value);
   });
-  return { items, setItem };
+  const removeItem = vi.fn(async (key: string) => {
+    items.delete(key);
+  });
+  return { items, setItem, removeItem };
 });
 
 vi.mock("@raycast/api", () => ({
   LocalStorage: {
     allItems: async () => Object.fromEntries(items),
     getItem: async (key: string) => items.get(key),
-    removeItem: async (key: string) => items.delete(key),
+    removeItem,
     setItem,
   },
 }));
 
 beforeEach(() => {
   items.clear();
-  setItem.mockClear();
+  setItem.mockReset();
+  removeItem.mockReset();
 });
 
 const group = {
@@ -36,17 +36,23 @@ const group = {
   tag: "Work",
 } as const;
 const user = { nickname: "Mel", kind: "user", target: "@ig.melody" } as const;
+const rename = { ...group, previousNickname: group.nickname, nickname: "New", target: "987654321" };
 
 describe("nickname storage", () => {
+  it("saves a 39-digit thread URL and reopens it by nickname", async () => {
+    const id = "340282366841710301244276026398105347911";
+    const url = threadUrl(id);
+    await upsertBinding({ ...group, target: url + "?entry=ig" });
+    expect(await resolveLaunchQuery(group.nickname)).toEqual({ kind: "group", threadId: id, url });
+  });
+
   it("prevents duplicate adds and renames after normalization", async () => {
     await upsertBinding(group);
     await upsertBinding(user);
     const before = await readBindings();
     const duplicate = { ...user, nickname: "  DESIGN   team " };
     await expect(upsertBinding(duplicate)).rejects.toThrow(/already in use/);
-    await expect(
-      upsertBinding({ ...duplicate, previousNickname: user.nickname }),
-    ).rejects.toThrow(/already in use/);
+    await expect(upsertBinding({ ...duplicate, previousNickname: user.nickname })).rejects.toThrow(/already in use/);
     expect(await readBindings()).toEqual(before);
   });
 
@@ -63,6 +69,45 @@ describe("nickname storage", () => {
     expect(await readBindings()).toEqual([original]);
   });
 
+  it("rolls back a failed rename and permits retry without losing the original target", async () => {
+    const original = await upsertBinding(group);
+    removeItem.mockRejectedValueOnce(new Error("Delete failed"));
+    await expect(upsertBinding(rename)).rejects.toThrow("Delete failed");
+    expect(await readBindings()).toEqual([original]);
+    const saved = await upsertBinding(rename);
+    expect(await readBindings()).toEqual([saved]);
+  });
+
+  it("keeps the new shortcut when deleting the old key succeeded before throwing", async () => {
+    await upsertBinding(group);
+    removeItem.mockImplementationOnce(async (key) => {
+      items.delete(key);
+      throw new Error("Lost acknowledgment");
+    });
+    const saved = await upsertBinding(rename);
+    expect(await readBindings()).toEqual([saved]);
+    expect(removeItem).toHaveBeenCalledOnce();
+  });
+
+  it("preserves a concurrent change to the new shortcut instead of rolling it back", async () => {
+    await upsertBinding(group);
+    removeItem.mockImplementationOnce(async () => {
+      items.set("binding:new", JSON.stringify({ kind: "user", target: "other", pinned: false }));
+      throw new Error("Delete failed");
+    });
+    await expect(upsertBinding(rename)).rejects.toThrow(/check both nicknames/i);
+    expect((await resolveLaunchQuery("new"))?.url).toBe(dmUrl("other"));
+    expect((await resolveLaunchQuery(group.nickname))?.url).toBe(threadUrl(group.target));
+  });
+
+  it("reports an incomplete rename when both deletion and rollback fail", async () => {
+    await upsertBinding(group);
+    removeItem.mockRejectedValueOnce(new Error("Delete failed")).mockRejectedValueOnce(new Error("Rollback failed"));
+    await expect(upsertBinding(rename)).rejects.toThrow(/check both nicknames/i);
+    expect((await resolveLaunchQuery("new"))?.url).toBe(threadUrl(rename.target));
+    expect((await resolveLaunchQuery(group.nickname))?.url).toBe(threadUrl(group.target));
+  });
+
   it("allows edits and carries pins and tags through a successful rename", async () => {
     await upsertBinding(group);
     const edit = {
@@ -71,13 +116,9 @@ describe("nickname storage", () => {
       target: "987654321",
     } as const;
     await upsertBinding({ ...edit, nickname: "design team" });
-    expect((await resolveLaunchQuery("Design Team"))?.url).toBe(
-      threadUrl(edit.target),
-    );
+    expect((await resolveLaunchQuery("Design Team"))?.url).toBe(threadUrl(edit.target));
     await upsertBinding({ ...edit, nickname: "New" });
-    expect(await readBindings()).toEqual([
-      { ...group, nickname: "new", target: edit.target },
-    ]);
+    expect(await readBindings()).toEqual([{ ...group, nickname: "new", target: edit.target }]);
   });
 
   it("resolves saved numeric nicknames first and honors explicit targets", async () => {

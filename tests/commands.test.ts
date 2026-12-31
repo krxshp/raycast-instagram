@@ -1,13 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { showFailureToast } from "@raycast/utils";
-import {
-  LocalStorage,
-  closeMainWindow,
-  getPreferenceValues,
-  open,
-  showToast,
-} from "./raycast-api";
+import { LocalStorage, closeMainWindow, getPreferenceValues, open, showToast } from "./raycast-api";
 import chat from "../src/open-chat";
+import { upsertBinding } from "../src/bindings";
 import inbox from "../src/open-instagram-dms";
 import explore from "../src/open-instagram-explore";
 import reels from "../src/open-instagram-reels";
@@ -28,18 +23,12 @@ it.each([
   [inbox, "direct/inbox"],
   [explore, "explore"],
   [reels, "reels"],
-] as const)(
-  "opens %s in the default browser without adding a recent",
-  async (command, path) => {
-    await command();
-    expect(open).toHaveBeenCalledWith(
-      `https://www.instagram.com/${path}/`,
-      undefined,
-    );
-    expect(LocalStorage.setItem).not.toHaveBeenCalled();
-    expect(closeMainWindow).toHaveBeenCalledOnce();
-  },
-);
+] as const)("opens %s in the default browser without adding a recent", async (command, path) => {
+  await command();
+  expect(open).toHaveBeenCalledWith(`https://www.instagram.com/${path}/`, undefined);
+  expect(LocalStorage.setItem).not.toHaveBeenCalled();
+  expect(closeMainWindow).toHaveBeenCalledOnce();
+});
 
 it("opens a saved chat in the chosen browser and records only its target", async () => {
   const browser = {
@@ -55,12 +44,9 @@ it("opens a saved chat in the chosen browser and records only its target", async
     }),
   });
   await run("Book Club");
-  expect(open).toHaveBeenCalledWith(
-    "https://www.instagram.com/direct/t/12345678/",
-    browser,
-  );
+  expect(open).toHaveBeenCalledWith("https://www.instagram.com/direct/t/12345678/", browser);
   expect(LocalStorage.setItem).toHaveBeenCalledWith(
-    "recent:group:12345678",
+    expect.stringMatching(/^recent:group:12345678:[a-f0-9-]{36}$/),
     expect.any(Number),
   );
   expect(closeMainWindow).toHaveBeenCalledOnce();
@@ -70,6 +56,20 @@ it("rejects unrelated links without opening anything", async () => {
   await run("https://example.org/test");
   expect(open).not.toHaveBeenCalled();
   expect(showToast).toHaveBeenCalledOnce();
+});
+
+it("saves and opens the same username behind an Instagram _u profile link", async () => {
+  const link = "https://instagram.com/_u/Alice/?igsh=example";
+  await upsertBinding({ nickname: "friend", kind: "user", target: link });
+  const [key, value] = LocalStorage.setItem.mock.calls[0];
+  expect(JSON.parse(value).target).toBe("alice");
+  LocalStorage.allItems.mockResolvedValue({ [key]: value });
+  await run("friend");
+  await run(link);
+  expect(open.mock.calls).toEqual([
+    ["https://ig.me/m/alice", undefined],
+    ["https://ig.me/m/alice", undefined],
+  ]);
 });
 
 it("never falls back to a different DM when nickname lookup fails", async () => {

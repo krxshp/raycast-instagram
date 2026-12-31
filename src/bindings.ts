@@ -12,12 +12,7 @@ import {
   parseBindingValue,
   serializeBindingValue,
 } from "./bindings-logic";
-import {
-  dmUrl,
-  LaunchTarget,
-  resolveDirectTarget,
-  threadUrl,
-} from "./instagram";
+import { dmUrl, LaunchTarget, resolveDirectTarget, threadUrl } from "./instagram";
 
 export type { Binding, BindingKind };
 export {
@@ -29,21 +24,29 @@ export {
   tagMaxLength,
 } from "./bindings-logic";
 
-async function readBindingRecord(
-  nickname: string,
-): Promise<BindingRecord | undefined> {
+async function readBindingRecord(nickname: string): Promise<BindingRecord | undefined> {
   const value = await LocalStorage.getItem(bindingPrefix + nickname);
   return parseBindingValue(value);
 }
 
-async function writeBindingRecord(
-  nickname: string,
-  record: BindingRecord,
-): Promise<void> {
-  await LocalStorage.setItem(
-    bindingPrefix + nickname,
-    serializeBindingValue(record),
-  );
+async function finishRename(oldKey: string, oldValue: string, newKey: string, newValue: string): Promise<void> {
+  try {
+    await LocalStorage.removeItem(oldKey);
+  } catch (error) {
+    // A failed request may have already removed the original. Only undo our own unchanged write.
+    const warning = "Could not confirm the rename. Check both nicknames before retrying.";
+    const stored = await LocalStorage.allItems().catch(() => undefined);
+    if (!stored || stored[newKey] !== newValue) throw new Error(warning, { cause: error });
+    if (stored[oldKey] === undefined) return;
+    if (stored[oldKey] !== oldValue) throw new Error(warning, { cause: error });
+
+    try {
+      await LocalStorage.removeItem(newKey);
+    } catch (rollbackError) {
+      throw new Error(warning, { cause: rollbackError });
+    }
+    throw error;
+  }
 }
 
 export async function readBindings(): Promise<Binding[]> {
@@ -66,19 +69,14 @@ export async function upsertBinding(input: {
   }
 
   const previous = normalizeNickname(input.previousNickname);
-  const existing = previous ? await readBindingRecord(previous) : undefined;
+  const previousValue = previous ? await LocalStorage.getItem<string>(bindingPrefix + previous) : undefined;
+  const existing = parseBindingValue(previousValue);
   if (input.previousNickname !== undefined && !existing) {
-    throw new Error(
-      "The original nickname no longer exists. Refresh and try again.",
-    );
+    throw new Error("The original nickname no longer exists. Refresh and try again.");
   }
-  if (
-    previous !== nickname &&
-    (await LocalStorage.getItem(bindingPrefix + nickname)) !== undefined
-  ) {
-    throw new Error(
-      "That nickname is already in use. Choose another nickname.",
-    );
+  const key = bindingPrefix + nickname;
+  if (previous !== nickname && (await LocalStorage.getItem(key)) !== undefined) {
+    throw new Error("That nickname is already in use. Choose another nickname.");
   }
 
   const tag = input.tag !== undefined ? normalizeTag(input.tag) : existing?.tag;
@@ -90,9 +88,10 @@ export async function upsertBinding(input: {
     ...(tag ? { tag } : {}),
   };
 
-  await writeBindingRecord(nickname, record);
-  if (previous && previous !== nickname) {
-    await LocalStorage.removeItem(bindingPrefix + previous);
+  const value = serializeBindingValue(record);
+  await LocalStorage.setItem(key, value);
+  if (previous && previous !== nickname && previousValue) {
+    await finishRename(bindingPrefix + previous, previousValue, key, value);
   }
 
   return {
@@ -104,15 +103,12 @@ export async function upsertBinding(input: {
   };
 }
 
-export async function setBindingPinned(
-  nickname: string,
-  pinned: boolean,
-): Promise<void> {
+export async function setBindingPinned(nickname: string, pinned: boolean): Promise<void> {
   const key = normalizeNickname(nickname);
   if (!key) return;
   const existing = await readBindingRecord(key);
   if (!existing) return;
-  await writeBindingRecord(key, { ...existing, pinned });
+  await LocalStorage.setItem(bindingPrefix + key, serializeBindingValue({ ...existing, pinned }));
 }
 
 export async function removeBinding(nickname: string): Promise<void> {
@@ -136,9 +132,7 @@ export function bindingToLaunchTarget(binding: Binding): LaunchTarget {
   };
 }
 
-export async function resolveLaunchQuery(
-  query: string | undefined,
-): Promise<LaunchTarget | undefined> {
+export async function resolveLaunchQuery(query: string | undefined): Promise<LaunchTarget | undefined> {
   const bindings = await readBindings();
   const binding = findBindingByNickname(bindings, query);
   if (binding) return bindingToLaunchTarget(binding);

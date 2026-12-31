@@ -38,9 +38,7 @@ describe("favorite value encoding", () => {
   });
 
   it("drops empty alias/tag and rejects bad payloads", () => {
-    expect(serializeFavoriteValue({ pinned: false, alias: "   " })).toBe(
-      JSON.stringify({ pinned: false }),
-    );
+    expect(serializeFavoriteValue({ pinned: false, alias: "   " })).toBe(JSON.stringify({ pinned: false }));
     expect(parseFavoriteValue("{not-json")).toBe(undefined);
     expect(parseFavoriteValue({ pinned: true })).toBe(undefined);
     expect(parseFavoriteValue(12)).toBe(undefined);
@@ -84,20 +82,12 @@ describe("sorting and recent trimming", () => {
     ];
 
     const items = Object.fromEntries(
-      recents.map(({ kind, target, openedAt }) => [
-        recentStorageKey(kind, target),
-        openedAt,
-      ]),
+      recents.map(({ kind, target, openedAt }) => [recentStorageKey(kind, target), openedAt]),
     );
     const result = collectRecents(items);
     expect(result.recents).toHaveLength(10);
-    expect(result.staleKeys).toEqual([
-      recentStorageKey("user", "user1"),
-      recentStorageKey("user", "user0"),
-    ]);
-    expect(
-      sortRecents(recents.slice(0, 2)).map((item) => item.openedAt),
-    ).toEqual([1, 0]);
+    expect(result.staleKeys).toEqual([recentStorageKey("user", "user1"), recentStorageKey("user", "user0")]);
+    expect(sortRecents(recents.slice(0, 2)).map((item) => item.openedAt)).toEqual([1, 0]);
   });
 });
 
@@ -113,6 +103,17 @@ describe("collectContacts", () => {
       { kind: "user", target: "beta", openedAt: 30 },
       { kind: "user", target: "alpha", openedAt: 20 },
     ]);
+  });
+
+  it("prunes the same keys when concurrent snapshots arrive in reverse order", () => {
+    const first = "recent:user:alex:00000000-0000-4000-8000-000000000001";
+    const second = "recent:user:alex:00000000-0000-4000-8000-000000000002";
+    const keys = ["recent:alex", "recent:user:alex", first, second];
+    for (const order of [keys, [...keys].reverse()]) {
+      const { recents, staleKeys } = collectRecents(Object.fromEntries(order.map((key) => [key, 42])));
+      expect(recents).toEqual([{ kind: "user", target: "alex", openedAt: 42 }]);
+      expect(staleKeys.sort()).toEqual(keys.slice(0, 3).sort());
+    }
   });
 
   it("prefers typed keys on ties and keeps numeric usernames distinct from groups", () => {
