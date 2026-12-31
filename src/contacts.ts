@@ -26,6 +26,17 @@ export {
   tagMaxLength,
 } from "./contacts-logic";
 
+let favoriteWriteQueue: Promise<void> = Promise.resolve();
+
+function serializeFavoriteWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const run = favoriteWriteQueue.then(operation, operation);
+  favoriteWriteQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 async function readFavoriteRecord(username: string): Promise<FavoriteRecord | undefined> {
   const value = await LocalStorage.getItem(favoritePrefix + username);
   return parseFavoriteValue(value);
@@ -43,44 +54,48 @@ export async function readContacts(): Promise<{
   return collectContacts(items as Record<string, unknown>);
 }
 
-export async function addFavorite(username: string, options: { alias?: string; tag?: string } = {}): Promise<void> {
-  const existing = await readFavoriteRecord(username);
-  const alias = normalizeAlias(options.alias) ?? existing?.alias;
-  const tag = normalizeTag(options.tag) ?? existing?.tag;
+export function addFavorite(username: string, options: { alias?: string; tag?: string } = {}): Promise<void> {
+  return serializeFavoriteWrite(async () => {
+    const existing = await readFavoriteRecord(username);
+    const alias = normalizeAlias(options.alias) ?? existing?.alias;
+    const tag = normalizeTag(options.tag) ?? existing?.tag;
 
-  await writeFavoriteRecord(username, {
-    pinned: existing?.pinned ?? false,
-    ...(alias ? { alias } : {}),
-    ...(tag ? { tag } : {}),
+    await writeFavoriteRecord(username, {
+      pinned: existing?.pinned ?? false,
+      ...(alias ? { alias } : {}),
+      ...(tag ? { tag } : {}),
+    });
   });
 }
 
-export async function updateFavorite(
+export function updateFavorite(
   username: string,
   updates: { alias?: string; tag?: string; pinned?: boolean },
 ): Promise<void> {
-  const existing = await readFavoriteRecord(username);
-  if (!existing) throw new Error("This favorite was removed. Save it again before editing.");
+  return serializeFavoriteWrite(async () => {
+    const existing = await readFavoriteRecord(username);
+    if (!existing) throw new Error("This favorite was removed. Save it again before editing.");
 
-  const next: FavoriteRecord = {
-    pinned: updates.pinned ?? existing.pinned,
-  };
+    const next: FavoriteRecord = {
+      pinned: updates.pinned ?? existing.pinned,
+    };
 
-  if (updates.alias !== undefined) {
-    const alias = normalizeAlias(updates.alias);
-    if (alias) next.alias = alias;
-  } else if (existing.alias) {
-    next.alias = existing.alias;
-  }
+    if (updates.alias !== undefined) {
+      const alias = normalizeAlias(updates.alias);
+      if (alias) next.alias = alias;
+    } else if (existing.alias) {
+      next.alias = existing.alias;
+    }
 
-  if (updates.tag !== undefined) {
-    const tag = normalizeTag(updates.tag);
-    if (tag) next.tag = tag;
-  } else if (existing.tag) {
-    next.tag = existing.tag;
-  }
+    if (updates.tag !== undefined) {
+      const tag = normalizeTag(updates.tag);
+      if (tag) next.tag = tag;
+    } else if (existing.tag) {
+      next.tag = existing.tag;
+    }
 
-  await writeFavoriteRecord(username, next);
+    await writeFavoriteRecord(username, next);
+  });
 }
 
 export async function setFavoritePinned(username: string, pinned: boolean): Promise<void> {
@@ -88,7 +103,7 @@ export async function setFavoritePinned(username: string, pinned: boolean): Prom
 }
 
 export function removeFavorite(username: string): Promise<void> {
-  return LocalStorage.removeItem(favoritePrefix + username);
+  return serializeFavoriteWrite(() => LocalStorage.removeItem(favoritePrefix + username));
 }
 
 async function removeRecentKeys(keys: string[]): Promise<void> {

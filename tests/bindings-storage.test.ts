@@ -1,22 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readBindings, resolveLaunchQuery, upsertBinding } from "../src/bindings";
+import { readBindings, removeBinding, resolveLaunchQuery, setBindingPinned, upsertBinding } from "../src/bindings";
 import { dmUrl, threadUrl } from "../src/instagram";
 
-const { items, setItem, removeItem } = vi.hoisted(() => {
+const { items, getItem, setItem, removeItem } = vi.hoisted(() => {
   const items = new Map<string, string>();
+  const getItem = vi.fn(async (key: string) => items.get(key));
   const setItem = vi.fn(async (key: string, value: string) => {
     items.set(key, value);
   });
   const removeItem = vi.fn(async (key: string) => {
     items.delete(key);
   });
-  return { items, setItem, removeItem };
+  return { items, getItem, setItem, removeItem };
 });
 
 vi.mock("@raycast/api", () => ({
   LocalStorage: {
     allItems: async () => Object.fromEntries(items),
-    getItem: async (key: string) => items.get(key),
+    getItem,
     removeItem,
     setItem,
   },
@@ -24,8 +25,13 @@ vi.mock("@raycast/api", () => ({
 
 beforeEach(() => {
   items.clear();
-  setItem.mockReset();
-  removeItem.mockReset();
+  getItem.mockReset().mockImplementation(async (key: string) => items.get(key));
+  setItem.mockReset().mockImplementation(async (key: string, value: string) => {
+    items.set(key, value);
+  });
+  removeItem.mockReset().mockImplementation(async (key: string) => {
+    items.delete(key);
+  });
 });
 
 const group = {
@@ -127,5 +133,53 @@ describe("nickname storage", () => {
     expect((await resolveLaunchQuery(id))?.url).toBe(dmUrl("ig.melody"));
     expect((await resolveLaunchQuery("#" + id))?.url).toBe(threadUrl(id));
     expect((await resolveLaunchQuery("@" + id))?.url).toBe(dmUrl(id));
+  });
+
+  it("serializes concurrent pin and remove writes so a deleted nickname is never resurrected", async () => {
+    await upsertBinding(group);
+
+    let resumeRead!: () => void;
+    const pausedRead = new Promise<void>((resolve) => {
+      resumeRead = resolve;
+    });
+    const readStarted = new Promise<void>((resolve) => {
+      getItem.mockImplementationOnce(async (key: string) => {
+        resolve();
+        await pausedRead;
+        return items.get(key);
+      });
+    });
+
+    const pinning = setBindingPinned(group.nickname, false);
+    await readStarted;
+    const removing = removeBinding(group.nickname);
+    resumeRead();
+    await Promise.all([pinning, removing]);
+
+    expect(await readBindings()).toEqual([]);
+  });
+
+  it("keeps a nickname deleted when pin is queued behind an in-flight removal", async () => {
+    await upsertBinding(group);
+
+    let resumeRemove!: () => void;
+    const pausedRemove = new Promise<void>((resolve) => {
+      resumeRemove = resolve;
+    });
+    const removeStarted = new Promise<void>((resolve) => {
+      removeItem.mockImplementationOnce(async (key: string) => {
+        resolve();
+        await pausedRemove;
+        items.delete(key);
+      });
+    });
+
+    const removing = removeBinding(group.nickname);
+    await removeStarted;
+    const pinning = setBindingPinned(group.nickname, false);
+    resumeRemove();
+    await Promise.all([removing, pinning]);
+
+    expect(await readBindings()).toEqual([]);
   });
 });

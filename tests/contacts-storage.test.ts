@@ -5,23 +5,25 @@ import {
   matchesContactQuery,
   readContacts,
   recordRecent,
+  removeFavorite,
   removeRecent,
   setFavoritePinned,
   updateFavorite,
 } from "../src/contacts";
 
-const { items, removeItem } = vi.hoisted(() => {
+const { items, getItem, removeItem } = vi.hoisted(() => {
   const items = new Map<string, string | number | boolean>();
+  const getItem = vi.fn(async (key: string) => items.get(key));
   const removeItem = vi.fn(async (key: string) => {
     items.delete(key);
   });
-  return { items, removeItem };
+  return { items, getItem, removeItem };
 });
 
 vi.mock("@raycast/api", () => ({
   LocalStorage: {
     allItems: async () => Object.fromEntries(items),
-    getItem: async (key: string) => items.get(key),
+    getItem,
     setItem: async (key: string, value: number | string) => {
       items.set(key, value);
     },
@@ -31,7 +33,10 @@ vi.mock("@raycast/api", () => ({
 
 beforeEach(() => {
   items.clear();
-  removeItem.mockReset();
+  getItem.mockReset().mockImplementation(async (key: string) => items.get(key));
+  removeItem.mockReset().mockImplementation(async (key: string) => {
+    items.delete(key);
+  });
 });
 
 it("finds edited favorites by display name and tag and keeps pins when clearing labels", async () => {
@@ -54,6 +59,44 @@ it("does not recreate a removed favorite from an outdated form or pin action", a
   await expect(updateFavorite("gone", { alias: "Old" })).rejects.toThrow(/removed/);
   await expect(setFavoritePinned("gone", true)).rejects.toThrow(/removed/);
   expect(items.size).toBe(0);
+});
+
+it("serializes concurrent pin and remove writes so a deleted favorite is never resurrected", async () => {
+  await addFavorite("studio.notes");
+
+  let resumeRead!: () => void;
+  const pausedRead = new Promise<void>((resolve) => {
+    resumeRead = resolve;
+  });
+  const readStarted = new Promise<void>((resolve) => {
+    getItem.mockImplementationOnce(async (key: string) => {
+      resolve();
+      await pausedRead;
+      return items.get(key);
+    });
+  });
+
+  const pinning = setFavoritePinned("studio.notes", true);
+  await readStarted;
+  const removing = removeFavorite("studio.notes");
+  resumeRead();
+  await Promise.all([pinning, removing]);
+
+  expect((await readContacts()).favorites).toEqual([]);
+});
+
+it("rejects a pin queued behind an in-flight favorite removal without recreating it", async () => {
+  await addFavorite("studio.notes");
+  const { started, resume } = pauseNextRemoval();
+
+  const removing = removeFavorite("studio.notes");
+  await started;
+  const pinning = setFavoritePinned("studio.notes", true);
+  resume();
+  await removing;
+  await expect(pinning).rejects.toThrow(/removed/);
+
+  expect((await readContacts()).favorites).toEqual([]);
 });
 
 function pauseNextRemoval() {
