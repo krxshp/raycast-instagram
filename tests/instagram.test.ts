@@ -18,14 +18,31 @@ describe("normalizeUsername", () => {
   });
 
   it("parses profile URLs with query strings and trailing slashes", () => {
-    expect(
-      normalizeUsername("https://www.instagram.com/demo.user/?igsh=abc"),
-    ).toBe("demo.user");
+    expect(normalizeUsername("https://www.instagram.com/demo.user/?igsh=abc")).toBe("demo.user");
     expect(normalizeUsername("instagram.com/demo.user/")).toBe("demo.user");
-    expect(normalizeUsername("https://m.instagram.com/demo.user")).toBe(
-      "demo.user",
-    );
+    expect(normalizeUsername("https://m.instagram.com/demo.user")).toBe("demo.user");
     expect(normalizeUsername("https://ig.me/m/demo.user")).toBe("demo.user");
+  });
+
+  it("skips the _u profile prefix only on Instagram URLs", () => {
+    for (const link of [
+      "https://instagram.com/_u/alice/",
+      "https://www.instagram.com/_u/ALICE?igsh=abc",
+      "https://m.instagram.com/_u/Alice/#profile",
+      "instagram.com/_u/alice",
+    ]) {
+      expect(normalizeUsername(link)).toBe("alice");
+      expect(resolveDirectTarget(link)).toEqual({ kind: "user", username: "alice", url: dmUrl("alice") });
+    }
+    expect(normalizeUsername("instagram.com/_u/0012345")).toBe("0012345");
+    expect(normalizeUsername("instagram.com/_user/")).toBe("_user");
+    for (const query of ["_u", "@_u", "https://ig.me/m/_u"]) expect(normalizeUsername(query)).toBe("_u");
+  });
+
+  it("never falls back to _u when the profile is missing or invalid", () => {
+    for (const path of ["_u", "_u/", "_u/?igsh=abc", "_u//alice", "_u/bad..name", "_u/direct/t/12345"]) {
+      expect(resolveDirectTarget(`https://instagram.com/${path}`)).toBeUndefined();
+    }
   });
 
   it("keeps usernames intact when they resemble hosts or routes", () => {
@@ -50,18 +67,10 @@ describe("normalizeUsername", () => {
   });
 
   it("rejects reserved Instagram paths for username extraction", () => {
-    expect(normalizeUsername("https://www.instagram.com/direct/inbox/")).toBe(
-      undefined,
-    );
-    expect(normalizeUsername("https://www.instagram.com/p/ABC123/")).toBe(
-      undefined,
-    );
-    expect(normalizeUsername("https://www.instagram.com/reel/ABC123/")).toBe(
-      undefined,
-    );
-    expect(normalizeUsername("https://www.instagram.com/explore/tags/x")).toBe(
-      undefined,
-    );
+    expect(normalizeUsername("https://www.instagram.com/direct/inbox/")).toBe(undefined);
+    expect(normalizeUsername("https://www.instagram.com/p/ABC123/")).toBe(undefined);
+    expect(normalizeUsername("https://www.instagram.com/reel/ABC123/")).toBe(undefined);
+    expect(normalizeUsername("https://www.instagram.com/explore/tags/x")).toBe(undefined);
   });
 
   it("rejects invalid usernames", () => {
@@ -76,30 +85,36 @@ describe("normalizeUsername", () => {
   });
 
   it("takes the first path segment for profile subpaths", () => {
-    expect(
-      normalizeUsername("https://www.instagram.com/demo.user/reels/"),
-    ).toBe("demo.user");
+    expect(normalizeUsername("https://www.instagram.com/demo.user/reels/")).toBe("demo.user");
   });
 });
 
 describe("normalizeThreadId", () => {
   it("parses group thread URLs and bare IDs", () => {
-    expect(
-      normalizeThreadId("https://www.instagram.com/direct/t/123456789012345/"),
-    ).toBe("123456789012345");
-    expect(
-      normalizeThreadId(
-        "https://www.instagram.com/direct/t/9876543210/?entry=ig",
-      ),
-    ).toBe("9876543210");
+    expect(normalizeThreadId("https://www.instagram.com/direct/t/123456789012345/")).toBe("123456789012345");
+    expect(normalizeThreadId("https://www.instagram.com/direct/t/9876543210/?entry=ig")).toBe("9876543210");
     expect(normalizeThreadId("123456789012345")).toBe("123456789012345");
+  });
+
+  it("opens 39-digit thread links and IDs without losing digits", () => {
+    const id = "340282366841710301244276026398105347911";
+    const url = `https://www.instagram.com/direct/t/${id}/`;
+    for (const query of [url, url + "?entry=ig", id, "#" + id]) {
+      expect(normalizeThreadId(query)).toBe(id);
+      expect(resolveDirectTarget(query)).toEqual({ kind: "group", threadId: id, url });
+    }
+  });
+
+  it("rejects malformed, short and overlong thread IDs", () => {
+    for (const id of ["1234", "1".repeat(40), "12345x", "12345/extra"]) {
+      expect(normalizeThreadId(id)).toBeUndefined();
+      expect(resolveDirectTarget(threadUrl(id))).toBeUndefined();
+    }
   });
 
   it("rejects non-thread values", () => {
     expect(normalizeThreadId("demo.user")).toBe(undefined);
-    expect(normalizeThreadId("https://www.instagram.com/demo.user/")).toBe(
-      undefined,
-    );
+    expect(normalizeThreadId("https://www.instagram.com/demo.user/")).toBe(undefined);
     expect(normalizeThreadId("12")).toBe(undefined);
     expect(normalizeThreadId("")).toBe(undefined);
   });
@@ -130,9 +145,7 @@ describe("resolveDirectTarget", () => {
       username: "demo.user",
       url: "https://ig.me/m/demo.user",
     });
-    expect(
-      resolveDirectTarget("https://www.instagram.com/direct/t/12345678901/"),
-    ).toEqual({
+    expect(resolveDirectTarget("https://www.instagram.com/direct/t/12345678901/")).toEqual({
       kind: "group",
       threadId: "12345678901",
       url: "https://www.instagram.com/direct/t/12345678901/",
@@ -150,11 +163,7 @@ describe("validators and url helpers", () => {
 
   it("builds public deep links", () => {
     expect(dmUrl("demo.user")).toBe("https://ig.me/m/demo.user");
-    expect(profileUrl("demo.user")).toBe(
-      "https://www.instagram.com/demo.user/",
-    );
-    expect(threadUrl("12345678901")).toBe(
-      "https://www.instagram.com/direct/t/12345678901/",
-    );
+    expect(profileUrl("demo.user")).toBe("https://www.instagram.com/demo.user/");
+    expect(threadUrl("12345678901")).toBe("https://www.instagram.com/direct/t/12345678901/");
   });
 });

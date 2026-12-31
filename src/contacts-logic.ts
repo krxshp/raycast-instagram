@@ -1,8 +1,4 @@
-import {
-  isValidThreadId,
-  isValidUsername,
-  normalizeUsername,
-} from "./instagram";
+import { isValidThreadId, isValidUsername, normalizeUsername } from "./instagram";
 
 export const favoritePrefix = "favorite:";
 export const recentPrefix = "recent:";
@@ -58,12 +54,8 @@ export function parseFavoriteValue(value: unknown): FavoriteRecord | undefined {
     };
     if (typeof parsed?.pinned !== "boolean") return undefined;
 
-    const alias =
-      typeof parsed.alias === "string"
-        ? normalizeAlias(parsed.alias)
-        : undefined;
-    const tag =
-      typeof parsed.tag === "string" ? normalizeTag(parsed.tag) : undefined;
+    const alias = typeof parsed.alias === "string" ? normalizeAlias(parsed.alias) : undefined;
+    const tag = typeof parsed.tag === "string" ? normalizeTag(parsed.tag) : undefined;
 
     return {
       pinned: parsed.pinned,
@@ -88,21 +80,16 @@ export function recentStorageKey(kind: RecentKind, target: string): string {
   return `${recentPrefix}${kind}:${target}`;
 }
 
-export function parseRecentStorageKey(
-  key: string,
-): { kind: RecentKind; target: string } | undefined {
+export function parseRecentStorageKey(key: string): { kind: RecentKind; target: string } | undefined {
   if (!key.startsWith(recentPrefix)) return undefined;
   const rest = key.slice(recentPrefix.length);
 
-  if (rest.startsWith("user:")) {
-    const target = rest.slice("user:".length);
-    if (normalizeUsername(target) === target) return { kind: "user", target };
-    return undefined;
-  }
-
-  if (rest.startsWith("group:")) {
-    const target = rest.slice("group:".length);
-    if (isValidThreadId(target)) return { kind: "group", target };
+  // Older typed keys have no per-launch suffix.
+  const typed = /^(user|group):([^:]+)(?::[0-9a-f-]{36})?$/.exec(rest);
+  if (typed) {
+    const [, kind, target] = typed;
+    if (kind === "user" && normalizeUsername(target) === target) return { kind, target };
+    if (kind === "group" && isValidThreadId(target)) return { kind, target };
     return undefined;
   }
 
@@ -114,10 +101,7 @@ export function parseRecentStorageKey(
   return undefined;
 }
 
-export function usernameFromStorageKey(
-  key: string,
-  prefix: string,
-): string | undefined {
+export function usernameFromStorageKey(key: string, prefix: string): string | undefined {
   if (!key.startsWith(prefix)) return undefined;
   const username = key.slice(prefix.length);
   if (!username || normalizeUsername(username) !== username) return undefined;
@@ -126,19 +110,12 @@ export function usernameFromStorageKey(
 }
 
 export function sortFavorites(favorites: Favorite[]): Favorite[] {
-  return [...favorites].sort(
-    (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      a.username.localeCompare(b.username),
-  );
+  return [...favorites].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.username.localeCompare(b.username));
 }
 
 export function sortRecents<T extends Recent>(recents: T[]): T[] {
   return [...recents].sort(
-    (a, b) =>
-      b.openedAt - a.openedAt ||
-      a.kind.localeCompare(b.kind) ||
-      a.target.localeCompare(b.target),
+    (a, b) => b.openedAt - a.openedAt || a.kind.localeCompare(b.kind) || a.target.localeCompare(b.target),
   );
 }
 
@@ -154,18 +131,18 @@ export function collectRecents(
     const recent = parseRecentStorageKey(key);
     if (!recent) continue;
 
-    // Legacy and typed keys can refer to the same chat. Prefer the typed key on ties.
+    // Every command must keep the same key on a timestamp tie, regardless of
+    // snapshot order. Longer keys are newer formats (launch > typed > legacy).
     const id = recentStorageKey(recent.kind, recent.target);
     const previous = newest.get(id);
-    if (
-      previous &&
-      (previous.openedAt > openedAt ||
-        (previous.openedAt === openedAt && previous.key === id))
-    ) {
-      staleKeys.push(key);
-      continue;
+    if (previous) {
+      const preferPrevious = previous.key.length === key.length ? previous.key > key : previous.key.length > key.length;
+      if (previous.openedAt > openedAt || (previous.openedAt === openedAt && preferPrevious)) {
+        staleKeys.push(key);
+        continue;
+      }
+      staleKeys.push(previous.key);
     }
-    if (previous) staleKeys.push(previous.key);
     newest.set(id, { ...recent, openedAt, key });
   }
 
@@ -177,11 +154,7 @@ export function collectRecents(
   return { recents, staleKeys };
 }
 
-export function contactSearchHaystack(contact: {
-  username: string;
-  alias?: string;
-  tag?: string;
-}): string[] {
+export function contactSearchHaystack(contact: { username: string; alias?: string; tag?: string }): string[] {
   const terms = [contact.username, `@${contact.username}`];
   if (contact.alias) terms.push(contact.alias);
   if (contact.tag) terms.push(contact.tag);
@@ -194,9 +167,7 @@ export function matchesContactQuery(
 ): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return contactSearchHaystack(contact).some((term) =>
-    term.toLowerCase().includes(needle),
-  );
+  return contactSearchHaystack(contact).some((term) => term.toLowerCase().includes(needle));
 }
 
 export function collectContacts(items: Record<string, unknown>): {
